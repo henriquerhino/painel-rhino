@@ -825,8 +825,6 @@ function verDash(){
     ${kpiAtivos(m)}
     ${P.v27?kpiImposto(m,res):''}
   </div>
-  ${linhaRenov()}
-  ${resumoObjetivos()}
 
   <h2><span class="q"></span>Meta semana a semana<span class="dir">fecha sozinha todo domingo</span></h2>
   <div class="cartao">
@@ -849,7 +847,6 @@ function verDash(){
     <div class="leg" id="legAno"></div>
   </div></div>
 
-  ${blocoContratado()}
 
   <h2><span class="q"></span>Despesas por bloco · ${MESES[m]}</h2>
   <div class="cartao"><div class="combo">
@@ -862,6 +859,10 @@ function verDash(){
     <div class="grafico"><canvas id="gProd" role="img" aria-label="Receita acumulada por produto no ano"></canvas></div>
     <div class="leg" id="legProd"></div>
   </div></div>
+
+  ${blocoContratado()}
+  ${resumoObjetivos()}
+  ${linhaRenov()}
 
   <h2><span class="q"></span>Agente financeiro</h2>
   <div style="margin-bottom:12px"><button class="btn" id="btIA" onclick="rodarIA()" ${IA.estado==='rodando'?'disabled':''}>
