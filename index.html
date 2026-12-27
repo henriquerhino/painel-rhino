@@ -204,6 +204,22 @@ header{background:var(--topo);color:var(--topotx)}
 .chk{border-radius:5px}
 .hero .v,.kpi .v{font-weight:600}
 .abas button .ct{display:none}
+
+.disc{margin-top:12px;background:var(--carvao);border:1px solid var(--linha);border-radius:var(--raio);font-size:13.5px}
+.disc summary{padding:11px 15px;cursor:pointer;color:var(--medio);line-height:1.5}
+.disc summary b{color:var(--cinza);font-weight:600;margin-right:10px}
+.disc .dentro{padding:0 15px 12px;overflow-x:auto}
+.lk{background:none;border:0;padding:0;color:var(--verde);text-decoration:underline;font:inherit;cursor:pointer}
+.fundo{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+.fundo .cx{background:var(--carvao);border:1px solid var(--linha);border-radius:var(--raio);width:100%;max-width:520px;max-height:86vh;display:flex;flex-direction:column;color:var(--cinza)}
+.fundo .cab{padding:18px 18px 12px}
+.fundo .cab h3{font-family:var(--disp);font-size:18px;margin:0 0 6px}
+.fundo .cab p{font-size:13.5px;color:var(--medio);line-height:1.55;margin:0}
+.fundo .lista{overflow:auto;padding:0 18px}
+.fundo .lin{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--linha2);font-size:14px}
+.fundo .lin small{display:block;color:var(--fraco);font-size:12px;margin-top:1px}
+.fundo .lin .vl{font-family:var(--mono);white-space:nowrap}
+.fundo .pe{padding:14px 18px;display:flex;justify-content:flex-end;border-top:1px solid var(--linha)}
 .vis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .vis button{text-align:left;background:var(--grafite);border:2px solid var(--linha);border-radius:var(--raio);padding:12px;color:var(--cinza)}
 .vis button:hover{border-color:var(--fraco)}
@@ -320,8 +336,9 @@ const VISUAIS=[
   ['framework','C · Framework','Azul-marinho e laranja, no padrão da Mentoria.',['#14213d','#ffffff','#f26a1b','#2f6fd6']]];
 const HOJE=new Date();
 let ANO=2026, MES=HOJE.getMonth(), ABA='dash';
+let ANO_ESCOLHIDO=false;
 let P=null;                 // planilha lida
-let D={config:{},cartoes:[],parcelamentos:[],assinaturas:[],investimentos:[],investimentos_hist:[],analises:[],fotos_diarias:[],metas_mes:[],objetivos:[],mentorados_mes:[]};
+let D={config:{},cartoes:[],parcelamentos:[],assinaturas:[],investimentos:[],investimentos_hist:[],analises:[],fotos_diarias:[],metas_mes:[],objetivos:[],mentorados_mes:[],ajustes_mes:[]};
 let IA={estado:'ocioso',itens:[],erro:''}, HIST_ABERTO=null, DESP_ABERTO=null, CART_ABERTO=null, PRINTS=[], LIDAS=[];
 const G={};
 
@@ -430,6 +447,7 @@ function corCelula(bg){
 }
 /* Com chave da API do Google: valores e cores numa chamada so. Sem chave: CSV, sem cores. */
 async function lerPlanilha(){
+  if(ANO===2027&&tem27())return lerPlanilha27();
   const c=D.config; if(!c.planilha_id) throw new Error('Informe o ID da planilha em Configurações.');
   const aba1=c.aba_resultado||'Planilha financeira - RESULTADO', aba2=c.aba_mentorados||'FRAMEWORK';
   if(c.sheets_api_key){
@@ -454,12 +472,210 @@ async function lerPlanilha(){
   P=interpretar(csvParse(await r1.text()),csvParse(await r2.text()),null); P.comCores=false;
 }
 
+/* ================= PLANILHA 2027 (layout novo, abas por assunto) =================
+   Resumo da os totais; Contratos, Entradas, Recebiveis, Despesas e Retiradas dao o detalhe.
+   O resultado tem o mesmo formato de interpretar(), mais P.x com o que so existe no layout novo. */
+const ABAS27=['Resumo','Contratos','Entradas','Despesas','Retiradas','Recebíveis'];
+const tem27=()=>!!D.config.planilha_2027_id;
+/* mes de hoje dentro do ano aberto: 11 se o ano ja acabou, -1 se ainda nao comecou */
+const mesHoje=()=>HOJE.getFullYear()===ANO?HOJE.getMonth():(HOJE.getFullYear()>ANO?11:-1);
+const dBR=s=>{const m=String(s||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?new Date(+m[3],+m[2]-1,+m[1]):null;};
+const mesAno=s=>{const m=String(s||'').trim().match(/^(\d{1,2})\/(\d{4})$/);return m?(+m[2])*12+(+m[1]-1):null;};
+const dCurta=d=>d?`${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getFullYear()).slice(2)}`:'—';
+const classeProd=p=>{const n=norm(p);return /framework/.test(n)?'framework':/mentoria/.test(n)?'mentoria':'consultoria';};
+
+async function lerPlanilha27(){
+  const id=D.config.planilha_2027_id;
+  const url=aba=>`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(aba)}&_=${Date.now()}`;
+  const rr=await Promise.all(ABAS27.map(a=>fetch(url(a))));
+  if(rr.some(r=>!r.ok)) throw new Error('A planilha de 2027 não respondeu. Ela precisa estar compartilhada como "qualquer pessoa com o link pode ver".');
+  const tx=await Promise.all(rr.map(r=>r.text())), g={};
+  ABAS27.forEach((a,i)=>g[a]=csvParse(tx[i]));
+  P=interpretar27(g); P.comCores=true;
+}
+function interpretar27(g){
+  const a=g['Resumo']||[];
+  const iR=idx(a,'receitas');
+  if(iR<0||idx(a,'total das despesas')<0) throw new Error('Não achei a aba Resumo na planilha de 2027. Confira o ID em Configurações.');
+  const L=(p,de=0)=>lin(a,p,de)||vazio12();
+  const faltando=[];
+  // o Google devolve a primeira aba quando nao acha o nome pedido: por isso cada aba e conferida pelo cabecalho
+  const cab=(nome,col,rot)=>{const rows=g[nome]||[];const i=rows.findIndex(r=>norm(r[col])===rot);if(i<0){faltando.push(nome);return null;}return rows.slice(i+1);};
+
+  const consultoria=L('recebimento consultoria'), mentoria=L('recebimento mentoria'), framework=L('recebimento framework');
+  const total=lin(a,'total',iR+1)||consultoria.map((v,i)=>v+mentoria[i]+framework[i]);
+  const divergencia=total.map((t,i)=>Math.abs(t-(consultoria[i]+mentoria[i]+framework[i]))>1);
+  const aReceber=L('a receber').map(v=>Math.max(0,v));
+
+  // despesas: uma linha por despesa; valor digitado = pago, vazio = a pagar pelo previsto
+  const blocos=[]; const dl=cab('Despesas',1,'grupo');
+  if(dl){dl.forEach(r=>{const nome=String(r[0]||'').trim(), grupo=String(r[1]||'').trim();if(!nome||!grupo)return;
+      const ini=mesAno(r[4]), fim=mesAno(r[5]), previsto=brl(r[6]);
+      const valores=vazio12(), pago=Array(12).fill(null);
+      for(let m=0;m<12;m++){const cel=String(r[7+m]??'').trim(), k=ANO*12+m, ativo=(ini==null||k>=ini)&&(fim==null||k<=fim);
+        if(/\d/.test(cel)){valores[m]=brl(cel);pago[m]=true;}
+        else if(ativo&&previsto>0){valores[m]=previsto;pago[m]=false;}}
+      let b=blocos.find(x=>x.nome===grupo);if(!b){b={nome:grupo,itens:[]};blocos.push(b);}
+      b.itens.push({nome,valores,pago,previsto,natureza:String(r[2]||'').trim(),dia:String(r[3]||'').trim()});});
+    blocos.forEach(b=>b.total=b.itens.reduce((s,it)=>s.map((v,i)=>v+it.valores[i]),vazio12()));}
+  else{const iD=a.findIndex(r=>norm(r[0])==='despesas'), iT=idx(a,'total das despesas');
+    for(let i=iD+1;i<iT;i++){const nome=String(a[i][0]||'').trim();if(nome)blocos.push({nome,itens:[],total:a[i].slice(1,13).map(brl)});}}
+  const iC=idx(a,'controle das despesas');
+  const pagas=L('total das despesas'), aPagar=iC>=0?(lin(a,'a pagar',iC)||vazio12()):vazio12();
+  const despTotal=dl?blocos.reduce((s,b)=>s.map((v,i)=>v+b.total[i]),vazio12()):pagas.map((v,i)=>v+aPagar[i]);
+
+  const hoje0=new Date(HOJE.getFullYear(),HOJE.getMonth(),HOJE.getDate());
+  const contratos=(cab('Contratos',1,'produto')||[]).filter(r=>String(r[0]||'').trim()).map(r=>{const fim=dBR(r[5]);
+    return {cliente:String(r[0]).trim(),produto:String(r[1]||'').trim(),plano:String(r[2]||'').trim(),inicio:dBR(r[3]),fim,total:brl(r[6]),
+      tipo:String(r[12]||'').trim(),status:String(r[13]||'').trim(),dias:fim?Math.round((fim-hoje0)/864e5):null};});
+  const vivos=contratos.filter(c=>norm(c.status)==='ativo');
+  const ativos={framework:0,mentoria:0,consultoria:0}, visto=new Set();
+  vivos.filter(c=>c.dias==null||c.dias>=0).forEach(c=>{const k=classeProd(c.produto)+'|'+norm(c.cliente);if(visto.has(k))return;visto.add(k);ativos[classeProd(c.produto)]++;});
+  const porFim=(x,y)=>x.dias-y.dias;
+  const renov={vencidos:vivos.filter(c=>c.dias!=null&&c.dias<0).sort(porFim),ate30:vivos.filter(c=>c.dias!=null&&c.dias>=0&&c.dias<=30).sort(porFim),
+    ate60:vivos.filter(c=>c.dias!=null&&c.dias>30&&c.dias<=60).sort(porFim)};
+
+  const entradas=(cab('Entradas',1,'cliente')||[]).filter(r=>String(r[1]||'').trim()).map(r=>({data:dBR(r[0]),cliente:String(r[1]).trim(),produto:String(r[2]||'').trim(),tipo:String(r[3]||'').trim(),valor:brl(r[4])}));
+  const rb=g['Recebíveis']||[], rl=cab('Recebíveis',2,'status');
+  const receb=(rl||[]).filter(r=>String(r[0]||'').trim()).map(r=>({cliente:String(r[0]).trim(),produto:String(r[1]||'').trim(),status:String(r[2]||'').trim(),
+    meses:r.slice(6,18).map(brl),atraso:brl(r[5]),dia:String(r[18]||'').trim()}));
+  const iA=rl?idx(rb,'em atraso'):-1;
+  const retiradas=(cab('Retiradas',2,'tipo')||[]).filter(r=>dBR(r[0])).map(r=>({data:dBR(r[0]),valor:brl(r[1]),tipo:String(r[2]||'').trim(),origem:String(r[3]||'').trim(),destino:String(r[4]||'').trim(),desc:String(r[5]||'').trim()}));
+
+  const iSR=idx(a,'saldo real');
+  const pctCel=(a[0]||[]).find(c=>/%/.test(String(c||'')));
+  const exemplo=contratos.length>0&&contratos.filter(c=>/^(aluna|mentorad[oa])( rhino)? \d+$/i.test(c.cliente)).length>contratos.length/2;
+  return {v27:true, rec:{consultoria,mentoria,framework,total,divergencia,aReceber,previsto:{mentoria:vazio12(),framework:vazio12()}},
+    desp:{blocos,total:despTotal},
+    meta:{objetivo:L('objetivo'),realizado:L('realizado'),saldo:L('liquido'),caixa:L('caixa inicial'),caixaRes:L('caixa final')},
+    bal:{pagas,aPagar}, lidoEm:new Date(),
+    x:{exemplo,faltando,temItens:!!dl,
+      imp:{pct:pctCel?brl(pctCel):0,prov:L('provisao de imposto')},
+      contratado:L('previsto em contratos'), despPrev:L('previsto para o mes'),
+      nat:{empresa:L('pagas: empresa'),pessoal:L('pagas: pessoal'),misto:L('pagas: misto')},
+      caixa:{ini:L('caixa inicial'),ret:L('retiradas'),fim:L('caixa final'),real:iSR>=0?a[iSR].slice(1,13).map(c=>/\d/.test(String(c||''))?brl(c):null):Array(12).fill(null)},
+      contratos,ativos,renov,entradas,receb,emAtraso:iA>=0?brl(rb[iA][3]):0,retiradas}};
+}
+/* Quem tem valor previsto no mes e ainda nao pagou tudo: Recebiveis (previsto) contra Entradas (pago). */
+function faltamPagar(m){
+  if(!P?.x||!P.x.receb.length)return [];
+  const ch=o=>norm(o.cliente)+'|'+norm(o.produto), pg={}, mp={};
+  P.x.entradas.forEach(e=>{if(e.data&&e.data.getFullYear()===ANO&&e.data.getMonth()===m)pg[ch(e)]=(pg[ch(e)]||0)+e.valor;});
+  P.x.receb.forEach(r=>{const v=r.meses[m];if(!(v>0))return;const k=ch(r);
+    if(!mp[k])mp[k]={cliente:r.cliente,produto:r.produto,dia:r.dia,previsto:0};mp[k].previsto+=v;});
+  return Object.entries(mp).map(([k,o])=>({...o,pago:pg[k]||0,falta:o.previsto-(pg[k]||0)})).filter(o=>o.falta>0.5).sort((x,y)=>y.falta-x.falta);
+}
+function abrirFaltam(m,lembrete){
+  const l=faltamPagar(m), tot=l.reduce((s,o)=>s+o.falta,0);
+  fecharFaltam(false);
+  const d=document.createElement('div');d.className='fundo';d.id='faltam';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+  d.onclick=e=>{if(e.target===d)fecharFaltam(lembrete)};
+  d.innerHTML=`<div class="cx"><div class="cab"><h3>${lembrete?'Fim do mês: falta':'Falta'} receber em ${MESES[m]}</h3>
+    <p>${l.length?`${l.length} ${l.length===1?'pessoa':'pessoas'} com valor previsto e ainda sem pagamento lançado. Total em aberto: <strong>${rs(tot)}</strong>.`:'Ninguém em aberto: tudo que estava previsto para o mês já foi lançado.'}</p></div>
+    <div class="lista">${l.map(o=>`<div class="lin"><span>${esc(o.cliente)}<small>${esc(o.produto)}${o.dia?' · vence dia '+esc(o.dia):''}${o.pago>0?' · já pagou '+rs(o.pago):''}</small></span><span class="vl">${rs(o.falta)}</span></div>`).join('')}</div>
+    <div class="pe"><button class="btn" onclick="fecharFaltam(${lembrete?'true':'false'})">${lembrete?'Ok, vi hoje':'Fechar'}</button></div></div>`;
+  document.body.appendChild(d);
+}
+function fecharFaltam(marcar){const d=document.getElementById('faltam');if(d)d.remove();
+  if(marcar)try{localStorage.setItem('rhino-lembrete',iso(HOJE))}catch(e){}}
+/* Nos ultimos 5 dias do mes, uma vez por dia, abre sozinho a lista de quem falta pagar. */
+function lembreteFimDoMes(){
+  if(!P?.x||P.x.exemplo||HOJE.getFullYear()!==ANO)return;
+  const ult=new Date(ANO,HOJE.getMonth()+1,0).getDate();
+  if(HOJE.getDate()<=ult-5)return;
+  let visto='';try{visto=localStorage.getItem('rhino-lembrete')||''}catch(e){}
+  if(visto===iso(HOJE)||!faltamPagar(HOJE.getMonth()).length)return;
+  abrirFaltam(HOJE.getMonth(),true);
+}
+const ativosAgora=m=>!!(P?.x&&P.x.contratos.length&&(HOJE.getFullYear()<ANO||m===mesHoje()));
+/* guarda o numero do mes para o historico, sem ninguem digitar */
+async function guardarAtivos(){
+  if(!P?.x||P.x.exemplo||!P.x.contratos.length||HOJE.getFullYear()!==ANO)return;
+  const v=P.x.ativos.framework+P.x.ativos.mentoria, k=chave(ANO,HOJE.getMonth()), i=D.mentorados_mes.findIndex(x=>x.ano_mes===k);
+  if(i>=0&&+D.mentorados_mes[i].ativos===v)return;
+  const linha={ano_mes:k,ativos:v,atualizado_em:new Date().toISOString()};
+  const {error}=await sb.from('mentorados_mes').upsert(linha,{onConflict:'ano_mes'});
+  if(error)return console.warn('ativos',error.message);
+  if(i>=0)D.mentorados_mes[i]=linha;else D.mentorados_mes.push(linha);
+}
+function linhaRenov(){
+  if(!P?.x)return '';const r=P.x.renov, n=r.vencidos.length+r.ate30.length+r.ate60.length;if(!n)return '';
+  const tr=(c,t,cl)=>`<tr><td>${esc(c.cliente)}</td><td>${esc(c.produto)}</td><td>${dCurta(c.fim)}</td><td><span class="tag ${cl}">${t}</span></td><td class="d">${rs(c.total)}</td></tr>`;
+  return `<details class="disc"><summary><b>Renovações</b>${r.ate30.length} ${r.ate30.length===1?'vence':'vencem'} em até 30 dias · ${r.ate60.length} em 31 a 60${r.vencidos.length?` · <span class="neg">${r.vencidos.length} ${r.vencidos.length===1?'vencido':'vencidos'} sem renovar</span>`:''}</summary>
+    <div class="dentro"><table><thead><tr><th>Cliente</th><th>Produto</th><th>Fim</th><th>Situação</th><th class="d">Plano</th></tr></thead><tbody>
+    ${r.vencidos.map(c=>tr(c,'vencido','mal')).join('')}${r.ate30.map(c=>tr(c,`${c.dias} dias`,'al')).join('')}${r.ate60.map(c=>tr(c,`${c.dias} dias`,'')).join('')}</tbody></table></div></details>`;
+}
+/* Imposto: a planilha calcula a provisao; o valor digitado aqui vale mais e fica guardado por mes. */
+function impostoMes(m){
+  const auto=P?.x?(P.x.imp.prov[m]||recMes(m).total*P.x.imp.pct/100):0;
+  const aj=D.ajustes_mes.find(x=>x.ano_mes===chave(ANO,m)&&x.imposto!=null);
+  return {auto,ajustado:!!aj,v:aj?+aj.imposto:auto};
+}
+function kpiImposto(m,res){
+  const i=impostoMes(m);
+  return `<div class="kpi"><div class="t">Imposto do mês</div>
+    <div class="v"><input class="ed n ativos" style="max-width:150px" type="number" min="0" step="0.01" inputmode="decimal" value="${i.v.toFixed(2)}" onchange="salvarImposto(this.value)" aria-label="Imposto de ${MESES[m]}"></div>
+    <div class="s">${i.ajustado?`ajustado por vocês · a planilha calcula ${rsc(i.auto)} <button class="lk" onclick="salvarImposto('')">voltar ao da planilha</button>`:`${String(P.x.imp.pct).replace('.',',')}% do bruto, pela planilha · digite para ajustar`}<br>sobra após imposto ${rsc(res-i.v)}</div></div>`;
+}
+async function salvarImposto(v){
+  const k=chave(ANO,MES), i=D.ajustes_mes.findIndex(x=>x.ano_mes===k);
+  if(v===''||v==null){
+    const {error}=await sb.from('ajustes_mes').delete().eq('ano_mes',k);if(error)return toast('Erro: '+error.message,true);
+    if(i>=0)D.ajustes_mes.splice(i,1);toast('Imposto voltou ao valor da planilha.');return desenhar();}
+  const linha={ano_mes:k,imposto:Math.max(0,+v||0),atualizado_em:new Date().toISOString()};
+  const {error}=await sb.from('ajustes_mes').upsert(linha,{onConflict:'ano_mes'});if(error)return toast('Erro: '+error.message,true);
+  if(i>=0)D.ajustes_mes[i]=linha;else D.ajustes_mes.push(linha);
+  toast(`Imposto de ${MESES[MES]} salvo.`);desenhar();
+}
+/* Quanto ja esta contratado em cada mes e quanto falta vender para a meta. */
+function blocoContratado(){
+  if(!P?.x)return '';
+  return `<h2><span class="q"></span>Contratado x meta<span class="dir">o que já entrou, o que já está vendido e o que falta vender</span></h2>
+  <div class="cartao"><div class="combo">
+    <div class="grafico"><canvas id="gContr" role="img" aria-label="Recebido, a receber e falta para a meta, mês a mês"></canvas></div>
+    <div class="leg" id="legContr"></div></div></div>`;
+}
+function graficoContratado(m){
+  if(!P?.x||!document.getElementById('gContr'))return;
+  const rec=P.rec.total, ar=P.rec.aReceber, falta=rec.map((v,i)=>Math.max(0,metaMes(i)-v-ar[i]));
+  pinta('gContr','bar',{labels:MESC.map(x=>x+'/'+String(ANO).slice(2)),datasets:[
+    {label:'Recebido',data:rec,backgroundColor:cssv('--verde'),maxBarThickness:26},
+    {label:'Contratado a receber',data:ar,backgroundColor:cssv('--azul'),maxBarThickness:26},
+    {label:'Falta vender',data:falta,backgroundColor:cssv('--barra2'),maxBarThickness:26}]});
+  const o=G.gContr.options.scales;o.x.stacked=true;o.y.stacked=true;G.gContr.update();
+  const it=(cor,n,v)=>`<div class="it"><span class="pt" style="background:${cor}"></span><span class="nm">${n}</span><span class="vl">${v}</span></div>`;
+  const prox=m<11?m+1:null;
+  document.getElementById('legContr').innerHTML=it('transparent',`Meta de ${MESES[m]}`,rs(metaMes(m)))+it('var(--verde)','Recebido',rs(rec[m]))
+    +it('var(--azul)','Contratado a receber',rs(ar[m]))+it('var(--barra2)','Falta vender',rs(falta[m]))
+    +(prox!=null?it('transparent',`Já contratado em ${MESES[prox]}`,rs(rec[prox]+ar[prox]))+it('transparent',`Falta vender em ${MESES[prox]}`,rs(falta[prox])):'')
+    +`<div class="tot"><span class="rotulo">a receber no ano</span><span>${rs(ar.reduce((s,v)=>s+v,0))}</span></div>`;
+}
+/* Caixa, retiradas e para onde o dinheiro foi, junto da reserva. */
+function blocoCaixa27(){
+  if(!P?.x)return '';
+  const m=MES, c=P.x.caixa, rt=P.x.retiradas.filter(r=>r.data.getFullYear()===ANO).sort((x,y)=>y.data-x.data);
+  const porTipo={};rt.forEach(r=>porTipo[r.tipo||'Outros']=(porTipo[r.tipo||'Outros']||0)+r.valor);
+  const totAno=rt.reduce((s,r)=>s+r.valor,0), real=c.real[m], dif=real==null?null:real-c.fim[m];
+  return `<h2><span class="q"></span>Caixa e retiradas · ${MESES[m]} ${ANO}<span class="dir">da planilha</span></h2>
+  <div class="grade g4">
+    ${kpi('Caixa calculado',rsc(c.fim[m]),`começou o mês com ${rsc(c.ini[m])}`)}
+    ${kpi('Saldo real no banco',real==null?'—':rsc(real),real==null?'ainda não digitado na planilha':Math.abs(dif)<1?'bate com o calculado':`diferença de ${rs(dif)} para o calculado`,dif!=null&&Math.abs(dif)>=1?'av':'')}
+    ${kpi('Retiradas no mês',rsc(c.ret[m]),`${rsc(totAno)} no ano`)}
+    ${kpi('Para onde foi no ano',rsc(totAno),Object.entries(porTipo).sort((x,y)=>y[1]-x[1]).map(([t,v])=>`${esc(t)} ${rsc(v)}`).join(' · ')||'nenhuma retirada lançada')}
+  </div>
+  <div class="cartao" style="margin-top:12px">${rt.length?`<table><thead><tr><th>Data</th><th>Tipo</th><th>De</th><th>Para</th><th>Descrição</th><th class="d">Valor</th></tr></thead><tbody>
+    ${rt.map(r=>`<tr><td>${dCurta(r.data)}</td><td><span class="tag">${esc(r.tipo)}</span></td><td>${esc(r.origem)}</td><td>${esc(r.destino)}</td><td>${esc(r.desc)}</td><td class="d">${rs(r.valor)}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="5">Total no ano</td><td class="d">${rs(totAno)}</td></tr></tbody></table>`:'<div class="vazio">Nenhuma retirada lançada na planilha.</div>'}</div>`;
+}
+const avisos27=()=>!P?.x?'':(P.x.exemplo?`<div class="aviso-planilha"><strong>A planilha de 2027 ainda está com dados de exemplo.</strong> Os números desta tela são simulados. O painel não guarda fotos diárias nem o número de mentorados enquanto for assim.</div>`:'')
+  +(P.x.faltando.length?`<div class="aviso-planilha"><strong>Não achei ${P.x.faltando.length===1?'a aba':'as abas'} ${P.x.faltando.map(esc).join(', ')}.</strong> Se o nome da aba ou das colunas mudou na planilha, me avise: o que depende dela fica em branco.</div>`:'');
+
 /* ================= CÁLCULOS ================= */
 const recMes=m=>P?{consultoria:P.rec.consultoria[m],mentoria:P.rec.mentoria[m],framework:P.rec.framework[m],total:P.rec.total[m]}:{consultoria:0,mentoria:0,framework:0,total:0};
 const despMes=m=>P?P.desp.total[m]:0;
 const metaGravada=(a,m)=>{const r=D.metas_mes.find(x=>x.ano_mes===chave(a,m));return r?+r.total:0;};
-const metaMes=m=>(P&&P.meta.objetivo[m])||metaGravada(ANO,m)||(+D.config.meta_mensal||100000);
-const aReceberMes=m=>P?Math.max(0,P.rec.previsto.mentoria[m]-P.rec.mentoria[m])+Math.max(0,P.rec.previsto.framework[m]-P.rec.framework[m]):0;
+const metaMes=m=>(P&&!P.v27&&P.meta.objetivo[m])||metaGravada(ANO,m)||(P&&P.meta.objetivo[m])||(+D.config.meta_mensal||100000);
+const aReceberMes=m=>P?.rec.aReceber?P.rec.aReceber[m]:P?Math.max(0,P.rec.previsto.mentoria[m]-P.rec.mentoria[m])+Math.max(0,P.rec.previsto.framework[m]-P.rec.framework[m]):0;
 const cartoesMes=m=>{const b=P?.desp.blocos.find(x=>/cart/i.test(x.nome));return b?b.total[m]:0;};
 /* Pago e a pagar do mes. Com cores: soma das celulas verdes e das sem pintura. Sem cores: linhas do balanco. */
 function pagamentos(m){
@@ -497,7 +713,7 @@ function semanas(a,m){
   return out;
 }
 async function fotografar(){
-  if(!P)return;const m=HOJE.getMonth(), r=recMes(m);
+  if(!P||ANO!==HOJE.getFullYear()||P.x?.exemplo)return;const m=HOJE.getMonth(), r=recMes(m);
   const reg={data:iso(HOJE),ano_mes:chave(HOJE.getFullYear(),m),consultoria:r.consultoria,mentoria:r.mentoria,
     framework:r.framework,total:r.total,despesas:despMes(m),origem:'painel'};
   const {error}=await sb.from('fotos_diarias').upsert(reg,{onConflict:'data'});
@@ -524,27 +740,35 @@ sb.auth.getSession().then(({data})=>{if(data.session)iniciar()});
 async function iniciar(){
   document.getElementById('login').classList.add('oculto');
   document.getElementById('app').classList.remove('oculto');
-  const s=document.getElementById('selMes');s.innerHTML='';
-  for(let m=0;m<12;m++){const o=document.createElement('option');o.value=m;o.textContent=`${MESES[m]} ${ANO}`;if(m===MES)o.selected=true;s.appendChild(o);}
-  s.onchange=()=>{MES=+s.value;IA={estado:'ocioso',itens:[],erro:''};HIST_ABERTO=null;desenhar()};
   await recarregar(false);
 }
 async function recarregar(manual){
-  const t=['config','cartoes','parcelamentos','assinaturas','investimentos','investimentos_hist','analises','fotos_diarias','metas_mes','objetivos','mentorados_mes'];
+  const t=['config','cartoes','parcelamentos','assinaturas','investimentos','investimentos_hist','analises','fotos_diarias','metas_mes','objetivos','mentorados_mes','ajustes_mes'];
   const r=await Promise.all(t.map(x=>sb.from(x).select('*')));
   r.forEach((res,i)=>{if(!res.error)D[t[i]]=res.data||[];});
   D.config=(Array.isArray(D.config)&&D.config[0])||D.config||{};
-  marca();
+  if(!ANO_ESCOLHIDO){ANO_ESCOLHIDO=true;if(tem27()&&HOJE.getFullYear()>=2027)ANO=2027;}
+  montaMeses();marca();
   const f=document.getElementById('fonte');
   try{
-    await lerPlanilha(); await fotografar();
-    f.className='fonte';f.innerHTML=`<i></i><span>planilha · ${P.lidoEm.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`;
+    await lerPlanilha(); await fotografar(); await guardarAtivos();
+    f.className='fonte';f.innerHTML=`<i></i><span>planilha${P.v27?' 2027':''} · ${P.lidoEm.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`;
     if(manual)toast('Planilha relida.');
   }catch(e){
     f.className='fonte off';f.innerHTML=`<i></i><span>planilha indisponível</span>`;
     P=null; toast(e.message,true);
   }
   desenhar();
+  lembreteFimDoMes();
+}
+/* seletor de mes; com a planilha de 2027 ligada, mostra os dois anos */
+function montaMeses(){
+  const s=document.getElementById('selMes'), anos=tem27()?[2026,2027]:[2026];
+  if(!anos.includes(ANO))ANO=2026;
+  s.innerHTML='';
+  anos.forEach(a=>{for(let m=0;m<12;m++){const o=document.createElement('option');o.value=a+'-'+m;o.textContent=`${MESES[m]} ${a}`;if(a===ANO&&m===MES)o.selected=true;s.appendChild(o);}});
+  s.onchange=async()=>{const [a,m]=s.value.split('-').map(Number), troca=a!==ANO;ANO=a;MES=m;IA={estado:'ocioso',itens:[],erro:''};HIST_ABERTO=null;DESP_ABERTO=null;
+    if(troca)await recarregar(false);else desenhar();};
 }
 function marca(){
   const c=D.config;
@@ -576,7 +800,7 @@ function verDash(){
   const m=MES, r=recMes(m), desp=despMes(m), res=r.total-desp, meta=metaMes(m);
   const pct=meta?Math.min(100,r.total/meta*100):0;
   const aRec=aReceberMes(m), pg=pagamentos(m), aPagar=pg.aPagar, caixaAc=P.meta.caixaRes[m];
-  const sm=semanas(ANO,m);
+  const sm=semanas(ANO,m), nFalta=P.v27?faltamPagar(m).length:0;
   const prev=m>0?recMes(m-1).total:0, prevD=m>0?despMes(m-1):0;
   const varRec=prev?((r.total-prev)/prev*100):null, varDesp=prevD?((desp-prevD)/prevD*100):null;
   const sinal=v=>v==null?'':`<span class="delta ${v>=0?'pos':'neg'}">${v>=0?'▲':'▼'} ${Math.abs(v).toFixed(0)}% vs ${MESC[m-1]}</span>`;
@@ -586,19 +810,22 @@ function verDash(){
     <div><span>Mentoria RHINO</span><span>${rsc(r.mentoria)}</span></div>
     ${P.rec.divergencia[m]?'<div><span class="dif">⚑ a soma dos produtos não fecha com a linha TOTAL da planilha</span><span></span></div>':''}</div>`;
 
-  let h=`<h2><span class="q"></span>${MESES[m]} ${ANO}<span class="dir">faturamento = linha TOTAL da aba 1${P.comCores?' · pago e a pagar pela cor das células':''}</span></h2>
+  let h=`<h2><span class="q"></span>${MESES[m]} ${ANO}<span class="dir">${P.v27?'planilha de 2027 · faturamento = linha TOTAL do Resumo':`faturamento = linha TOTAL da aba 1${P.comCores?' · pago e a pagar pela cor das células':''}`}</span></h2>
+  ${avisos27()}
   <div class="grade g3">
     ${hero('Recebido no mês',rsc(r.total),`${pct.toFixed(0)}% da meta de ${rsc(meta)} ${sinal(varRec)}`,'big',quebra)}
     ${hero('Despesas do mês',rsc(desp),`${sinal(varDesp)||'conforme a planilha'}`,'a')}
     ${hero('Resultado do mês',rsc(res),res>=0?`sobrou ${r.total?(res/r.total*100).toFixed(0):0}% do que entrou`:'saiu mais do que entrou',res>=0?'':'r')}
   </div>
   <div class="grade g5" style="margin-top:12px">
-    ${kpi('A receber no mês',rsc(aRec),'previsto na aba 2 ainda não recebido',aRec?'av':'')}
-    ${kpi('Ainda a pagar',rsc(aPagar),pg.fonte==='cores'?`${pg.itensAPagar.length} linhas sem pintura na planilha`:'saldo a pagar do balanço',aPagar>0?'av':'',"irPara('desp')")}
-    ${kpi('Caixa acumulado',rsc(caixaAc),'caixa + resultado, acumulado no ano')}
+    ${P.v27?kpi('A receber no mês',rsc(aRec),nFalta?`${nFalta} ${nFalta===1?'pessoa':'pessoas'} em aberto · toque para ver quem`:'previsto em contratos ainda não recebido',aRec?'av':'',`abrirFaltam(${m})`):kpi('A receber no mês',rsc(aRec),'previsto na aba 2 ainda não recebido',aRec?'av':'')}
+    ${kpi('Ainda a pagar',rsc(aPagar),P.v27?`${pg.itensAPagar.length} linhas ainda sem valor pago`:pg.fonte==='cores'?`${pg.itensAPagar.length} linhas sem pintura na planilha`:'saldo a pagar do balanço',aPagar>0?'av':'',"irPara('desp')")}
+    ${kpi('Caixa acumulado',rsc(caixaAc),P.v27?'caixa final calculado na planilha':'caixa + resultado, acumulado no ano')}
     ${kpi('Reserva real',rsc(totalInvestido()+(+D.config.caixa_empresa||0)),'conta + investimentos','',"irPara('inv')")}
     ${kpiAtivos(m)}
+    ${P.v27?kpiImposto(m,res):''}
   </div>
+  ${linhaRenov()}
   ${resumoObjetivos()}
 
   <h2><span class="q"></span>Meta semana a semana<span class="dir">fecha sozinha todo domingo</span></h2>
@@ -622,6 +849,8 @@ function verDash(){
     <div class="leg" id="legAno"></div>
   </div></div>
 
+  ${blocoContratado()}
+
   <h2><span class="q"></span>Despesas por bloco · ${MESES[m]}</h2>
   <div class="cartao"><div class="combo">
     <div class="grafico"><canvas id="gDesp" role="img" aria-label="Despesas do mês por bloco"></canvas></div>
@@ -639,7 +868,7 @@ function verDash(){
     ${IA.estado==='rodando'?'<span class="girando"></span>Analisando':(IA.estado==='pronto'||D.analises.some(a=>a.ano_mes===chave(ANO,m)))?'Rodar nova análise':'Rodar análise com IA'}</button></div>
   <div id="ag"></div>`;
   el.innerHTML=h;
-  graficoAno(); graficoDesp(m); graficoProd(m); renderAgente();
+  graficoAno(); graficoContratado(m); graficoDesp(m); graficoProd(m); renderAgente();
 }
 function pinta(id,tipo,data,extra){
   const el=document.getElementById(id);if(!el)return;if(G[id])G[id].destroy();
@@ -649,8 +878,8 @@ function pinta(id,tipo,data,extra){
       y:{beginAtZero:true,grid:{color:cssv('--linha2')},ticks:{color:cssv('--fraco'),font:{family:'monospace',size:11},callback:v=>'R$ '+Math.round(v/1000)+'k'}}}},extra||{})});
 }
 function graficoAno(){
-  const rec=P.rec.total, desp=P.desp.total, ult=Math.max(MES,HOJE.getMonth());
-  const lb=MESC.map(x=>x+'/26');
+  const rec=P.rec.total, desp=P.desp.total, ult=Math.max(MES,mesHoje());
+  const lb=MESC.map(x=>x+'/'+String(ANO).slice(2));
   pinta('gAno','bar',{labels:lb,datasets:[
     {label:'Receita',data:rec,backgroundColor:cssv('--verde'),borderRadius:3,maxBarThickness:22},
     {label:'Despesa',data:desp,backgroundColor:cssv('--barra2'),borderRadius:3,maxBarThickness:22}]});
@@ -673,7 +902,7 @@ function graficoDesp(m){
   pinta('gDesp','doughnut',{labels:b.map(x=>x.nome),datasets:[{data:b.map(x=>x.v),backgroundColor:b.map((_,k)=>CORES[k]),borderColor:cssv('--carvao'),borderWidth:2}]});
 }
 function graficoProd(m){
-  const ult=Math.max(m,HOJE.getMonth());
+  const ult=Math.max(m,mesHoje());
   const soma=a=>a.slice(0,ult+1).reduce((x,y)=>x+y,0);
   const p=[['Consulting Framework',soma(P.rec.framework),cssv('--verde')],['Consultoria RHINO',soma(P.rec.consultoria),'#4E9AE8'],['Mentoria RHINO',soma(P.rec.mentoria),'#7F77DD']].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
   const tot=p.reduce((s,x)=>s+x[1],0);
@@ -700,7 +929,11 @@ function ativosEm(a,m){
 const rotMes=k=>{const[a,mm]=k.split('-');return `${MESC[+mm-1]}/${a.slice(2)}`;};
 const anoMetas=()=>{const ys=[...new Set(D.objetivos.map(o=>+o.ano))].sort((a,b)=>a-b);return ys.filter(y=>y>=ANO).pop()||ys.pop()||ANO+1;};
 function kpiAtivos(m){
-  const at=ativosEm(ANO,m), alvo=+(D.objetivos.find(o=>o.auto==='mentorados'&&+o.ano===anoMetas())?.alvo)||0;
+  const alvo=+(D.objetivos.find(o=>o.auto==='mentorados'&&+o.ano===anoMetas())?.alvo)||0;
+  if(ativosAgora(m)){const a=P.x.ativos, v=a.framework+a.mentoria;
+    return `<div class="kpi"><div class="t">Mentorados ativos</div><div class="v">${v}</div>
+    ${alvo?`<div class="barra" style="height:6px"><i style="width:${Math.min(100,v/alvo*100)}%"></i></div>`:''}<div class="s">${alvo?`meta ${alvo} · faltam ${Math.max(0,alvo-v)}<br>`:''}Framework ${a.framework} · Mentoria ${a.mentoria} · consultoria ${a.consultoria}</div></div>`;}
+  const at=ativosEm(ANO,m);
   const pct=alvo&&at.v!=null?Math.min(100,at.v/alvo*100):0;
   const d=at.exato&&at.antes?at.v-at.antes.ativos:null;
   let s=at.v==null?`sem registro até ${MESES[m]}. Digite o número`:at.exato?(alvo?`meta ${alvo} · faltam ${Math.max(0,alvo-at.v)}`:'ativos pagantes no mês'):`último registro, de ${rotMes(at.antes.ano_mes)}. Digite o de ${MESES[m]}`;
@@ -721,8 +954,8 @@ async function salvarAtivos(v){
 /* Quanto ja foi feito de uma meta. As automaticas leem o proprio painel. */
 function feitoDe(o){
   if(o.auto==='reserva')return totalInvestido()+(+D.config.caixa_empresa||0);
-  if(o.auto==='mentorados'){const l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes)).pop();return l?+l.ativos:0;}
-  if(o.auto==='meses_meta'&&P&&+o.ano===ANO){const ate=HOJE.getFullYear()>ANO?12:HOJE.getMonth();let n=0;
+  if(o.auto==='mentorados'){if(P?.x&&!P.x.exemplo&&P.x.contratos.length)return P.x.ativos.framework+P.x.ativos.mentoria;const l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes)).pop();return l?+l.ativos:0;}
+  if(o.auto==='meses_meta'&&P&&+o.ano===ANO){const ate=HOJE.getFullYear()>ANO?12:Math.max(0,mesHoje());let n=0;
     for(let k=0;k<ate;k++)if(P.rec.total[k]>0&&P.rec.total[k]>=metaMes(k))n++;return n;}
   return +o.atual||0;
 }
@@ -794,7 +1027,7 @@ function verMetas(){
 /* ================= AGENTE ================= */
 function agenteLocal(){
   const A=[];if(!P)return A;const m=MES, r=recMes(m), desp=despMes(m), res=r.total-desp, meta=metaMes(m);
-  const mesAtual=m===HOJE.getMonth(), hoje=HOJE.getDate(), ult=new Date(ANO,m+1,0).getDate();
+  const mesAtual=m===mesHoje(), hoje=HOJE.getDate(), ult=new Date(ANO,m+1,0).getDate();
   A.push([res>=0?'bom':'critico',`<strong>Resultado de ${MESES[m]}: ${rs(res)}.</strong> Entrou ${rs(r.total)} e saiu ${rs(desp)}. Margem de ${r.total?(res/r.total*100).toFixed(1):'0'}%.`]);
   if(meta>0&&mesAtual&&hoje>3){const proj=r.total/hoje*ult;
     A.push([proj<meta*0.95?'atencao':'bom',proj<meta*0.95
@@ -868,14 +1101,19 @@ function verDespesas(){
   const el=document.getElementById('v-desp');if(!P){el.innerHTML=semPlanilha();return;}
   const m=MES, tot=despMes(m), pg=pagamentos(m), pagas=pg.pago, ap=pg.aPagar;
   const balAp=P.bal.aPagar[m];
+  const acima=P.v27?P.desp.blocos.flatMap(b=>b.itens).filter(i=>i.pago[m]===true&&i.previsto>0&&i.valores[m]>i.previsto+Math.max(50,i.previsto*0.05)).sort((x,y)=>(y.valores[m]-y.previsto)-(x.valores[m]-x.previsto)):[];
   const d=(a,c)=>a?`<span class="delta ${c>a*1.1?'neg':c<a*0.9?'pos':''}" style="color:${c>a*1.1?'var(--vermelho)':c<a*0.9?'var(--verde)':'var(--fraco)'}">${c>=a?'+':''}${rsc(c-a)}</span>`:(c?'<span class="tag al">novo</span>':'');
   let h=`<h2><span class="q"></span>Despesas de ${MESES[m]}<span class="dir">linha a linha, como na planilha</span></h2>
+  ${avisos27()}
   <div class="grade g4">
-    ${kpi('Total do mês',rsc(tot),`${P.desp.blocos.reduce((s,b)=>s+b.itens.filter(i=>i.valores[m]>0).length,0)} linhas com valor`)}
-    ${kpi('Já pago',rsc(pagas),pg.fonte==='cores'?'células verdes da planilha':'despesas pagas no balanço')}
-    ${kpi('A pagar',rsc(ap),pg.fonte==='cores'?(Math.abs(ap-balAp)>1?`sem pintura · balanço diz ${rsc(balAp)}`:'sem pintura, bate com o balanço'):'saldo do balanço',ap>0?'av':ap<0?'neg':'')}
+    ${kpi('Total do mês',rsc(tot),P.v27?`previsto ${rsc(P.x.despPrev[m])}${tot>P.x.despPrev[m]+1?` · <span class="neg">${rsc(tot-P.x.despPrev[m])} acima</span>`:''}`:`${P.desp.blocos.reduce((s,b)=>s+b.itens.filter(i=>i.valores[m]>0).length,0)} linhas com valor`)}
+    ${kpi('Já pago',rsc(pagas),P.v27?`empresa ${rsc(P.x.nat.empresa[m])} · pessoal ${rsc(P.x.nat.pessoal[m])} · misto ${rsc(P.x.nat.misto[m])}`:pg.fonte==='cores'?'células verdes da planilha':'despesas pagas no balanço')}
+    ${kpi('A pagar',rsc(ap),P.v27?'linhas ainda sem valor pago na planilha':pg.fonte==='cores'?(Math.abs(ap-balAp)>1?`sem pintura · balanço diz ${rsc(balAp)}`:'sem pintura, bate com o balanço'):'saldo do balanço',ap>0?'av':ap<0?'neg':'')}
     ${kpi('Cartões',rsc(cartoesMes(m)),'bloco de cartões',"irPara('cart')")}
   </div>
+  ${acima.length?`<h2><span class="q"></span>Pago acima do previsto<span class="dir">${acima.length} ${acima.length===1?'linha':'linhas'}</span></h2>
+  <div class="cartao"><table><thead><tr><th>Despesa</th><th>Natureza</th><th class="d">Previsto</th><th class="d">Pago</th><th class="d">A mais</th></tr></thead><tbody>
+  ${acima.map(i=>`<tr><td>${esc(i.nome)}</td><td><span class="tag">${esc(i.natureza)}</span></td><td class="d" style="color:var(--fraco)">${rs(i.previsto)}</td><td class="d">${rs(i.valores[m])}</td><td class="d neg">+${rs(i.valores[m]-i.previsto)}</td></tr>`).join('')}</tbody></table></div>`:''}
   <h2><span class="q"></span>Por bloco · clique para abrir</h2>`;
   [...P.desp.blocos].sort((a,b)=>b.total[m]-a.total[m]).forEach(b=>{
     const aberto=DESP_ABERTO===b.nome, itens=b.itens.filter(i=>i.valores[m]>0||(m>0&&i.valores[m-1]>0)).sort((x,y)=>y.valores[m]-x.valores[m]);
@@ -883,10 +1121,10 @@ function verDespesas(){
       <span class="seta ${aberto?'on':''}">▸</span><span style="flex:1;text-align:left"><strong>${esc(b.nome)}</strong><span class="rotulo" style="font-size:10px;display:block;margin-top:2px">${itens.filter(i=>i.valores[m]>0).length} linhas${P.comCores?` · ${itens.filter(i=>i.pago[m]===true).length} pagas`:''} · ${tot?(b.total[m]/tot*100).toFixed(0):0}% do mês${m>0?' · '+(d(b.total[m-1],b.total[m])||'')+' vs '+MESC[m-1]:''}</span></span>
       <span class="num" style="font-size:18px;white-space:nowrap">${rs(b.total[m])}</span></button>
       <div class="corpo ${aberto?'':'oculto'}">${aberto?`<table><thead><tr><th>Item</th>${m>0?`<th class="d">${MESC[m-1]}</th>`:''}<th class="d">${MESC[m]}</th><th>Variação</th></tr></thead><tbody>
-        ${itens.map(i=>`<tr><td>${esc(i.nome)}${i.pago[m]===true?' <span class="tag ok">pago</span>':i.pago[m]===false?' <span class="tag al">a pagar</span>':''}</td>${m>0?`<td class="d" style="color:var(--fraco)">${i.valores[m-1]?rs(i.valores[m-1]):'—'}</td>`:''}<td class="d">${i.valores[m]?rs(i.valores[m]):'<span style="color:var(--fraco)">—</span>'}</td><td>${m>0?d(i.valores[m-1],i.valores[m]):''}</td></tr>`).join('')}
+        ${itens.map(i=>`<tr><td>${esc(i.nome)}${i.natureza?` <span class="tag">${esc(i.natureza)}</span>`:''}${i.pago[m]===true?' <span class="tag ok">pago</span>':i.pago[m]===false?' <span class="tag al">a pagar</span>':''}</td>${m>0?`<td class="d" style="color:var(--fraco)">${i.valores[m-1]?rs(i.valores[m-1]):'—'}</td>`:''}<td class="d">${i.valores[m]?rs(i.valores[m]):'<span style="color:var(--fraco)">—</span>'}</td><td>${m>0?d(i.valores[m-1],i.valores[m]):''}</td></tr>`).join('')}
         <tr class="tot"><td>Total do bloco</td>${m>0?`<td class="d">${rs(b.total[m-1])}</td>`:''}<td class="d">${rs(b.total[m])}</td><td></td></tr></tbody></table>`:''}</div></div>`;
   });
-  h+=`<p class="nota">${P.comCores?'Pago e a pagar vêm da cor das células: verde é pago, sem pintura é a pagar.':'Sem a chave da API do Google o painel não enxerga a cor das células, e usa as linhas do balanço para pago e a pagar. Configure a chave em Configurações.'} Para mudar qualquer valor, edite a planilha. Linhas em vermelho subiram mais de 10% sobre o mês anterior.</p>`;
+  h+=`<p class="nota">${P.v27?'Pago é a linha com valor digitado no mês; sem valor, conta como a pagar pelo previsto.':P.comCores?'Pago e a pagar vêm da cor das células: verde é pago, sem pintura é a pagar.':'Sem a chave da API do Google o painel não enxerga a cor das células, e usa as linhas do balanço para pago e a pagar. Configure a chave em Configurações.'} Para mudar qualquer valor, edite a planilha. Linhas em vermelho subiram mais de 10% sobre o mês anterior.</p>`;
   el.innerHTML=h;
 }
 
@@ -899,7 +1137,7 @@ function verCartoes(){
   let h=`<h2><span class="q"></span>Cartões · ${MESES[m]}</h2>
   <div class="grade g4">
     ${kpi('Total do mês',rsc(b?b.total[m]:0),'bloco de cartões da planilha')}
-    ${kpi('Média do ano',rsc(b?b.total.slice(0,Math.max(m,HOJE.getMonth())+1).reduce((x,y)=>x+y,0)/(Math.max(m,HOJE.getMonth())+1):0),'por mês até agora')}
+    ${kpi('Média do ano',rsc(b?b.total.slice(0,Math.max(m,mesHoje())+1).reduce((x,y)=>x+y,0)/(Math.max(m,mesHoje())+1):0),'por mês até agora')}
     ${kpi('Parcelado em aberto',rsc(D.parcelamentos.reduce((s,p)=>{const n=dif(dObj(p.primeira_competencia),ref);return s+(n>=0&&n<p.total_parcelas?+p.valor_parcela*(p.total_parcelas-n):0)},0)),'lido pela IA, falta pagar')}
     ${kpi('Projetado p/ este mês',rsc(projetado),'parcelas + assinaturas lidas')}
   </div>`;
@@ -990,6 +1228,7 @@ function verInvestimentos(){
   const t=somaInvestido(), caixa=somaCaixa(), total=t+caixa;
   let h=`<h2><span class="q"></span>Reserva</h2>
   <div class="grade g3">${hero('Caixa em conta',rsc(caixa),'carteiras tipo Caixa mais o saldo informado','b')}${hero('Total investido',rsc(t),'tudo que não é caixa','')}${hero('Reserva total',rsc(total),'caixa mais investido','big')}</div>
+  ${blocoCaixa27()}
   <h2><span class="q"></span>Evolução mês a mês</h2>
   <div class="cartao"><div class="grafico"><canvas id="gInv" role="img" aria-label="Evolução da reserva"></canvas></div>
     <div class="formlinha" style="margin-top:14px"><button class="btn" onclick="registrarSnapshot()">Registrar posição de ${MESES[MES]}</button><span class="nota" style="margin:0">Uma vez por mês, para o gráfico crescer.</span></div></div>
@@ -1032,6 +1271,8 @@ function verConfig(){
     <div class="campo"><label>Aba de resultado</label><input id="cAba1" value="${esc(c.aba_resultado||'Planilha financeira - RESULTADO')}"></div>
     <div class="campo"><label>Aba de mentorados</label><input id="cAba2" value="${esc(c.aba_mentorados||'FRAMEWORK')}"></div>
   </div>
+  <div class="formlinha" style="margin-top:12px"><div class="campo" style="flex:2"><label>ID da planilha de 2027 (layout novo)</label><input id="cPlan27" value="${esc(c.planilha_2027_id||'')}" placeholder="vazio = o painel só mostra 2026"></div>
+    <span class="tag ${c.planilha_2027_id?'ok':''}">${c.planilha_2027_id?'2027 ligado':'2027 desligado'}</span></div>
   <div class="formlinha" style="margin-top:12px"><div class="campo" style="flex:2"><label>Chave da API do Google Sheets (para ler a cor das células)</label><input id="cSheetsKey" type="password" value="${esc(c.sheets_api_key||'')}" placeholder="AIza..."></div>
     <span class="tag ${c.sheets_api_key?'ok':''}">${c.sheets_api_key?(P?.comCores?'lendo cores':'chave salva'):'sem chave'}</span></div>
   <p class="nota">A planilha precisa estar compartilhada como "qualquer pessoa com o link pode ver". Sem a chave, o painel lê os valores pelo CSV e usa as linhas do balanço para pago e a pagar. Com a chave, lê também a cor: verde é pago, sem pintura é a pagar. A chave é gratuita, criada em console.cloud.google.com, restrita à Google Sheets API e ao endereço deste painel.</p></div>
@@ -1064,6 +1305,7 @@ async function subirLogo(file){if(!file)return;const nome=`logo-${Date.now()}.${
   const {data}=sb.storage.from('branding').getPublicUrl(nome);await sb.from('config').update({logo_url:data.publicUrl}).eq('id',1);D.config.logo_url=data.publicUrl;marca();toast('Logo atualizada.');}
 async function salvarConfig(){
   const r={planilha_id:document.getElementById('cPlan').value.trim().replace(/.*\/d\/([^/]+).*/,'$1')||null,
+    planilha_2027_id:document.getElementById('cPlan27').value.trim().replace(/.*\/d\/([^/]+).*/,'$1')||null,
     sheets_api_key:document.getElementById('cSheetsKey').value.trim()||null,
     aba_resultado:document.getElementById('cAba1').value.trim()||'Planilha financeira - RESULTADO',aba_mentorados:document.getElementById('cAba2').value.trim()||'FRAMEWORK',
     negocio:document.getElementById('cNome').value.trim()||'Painel RHINO',cor_primaria:document.getElementById('cCor').value,assinatura:document.getElementById('cAssin').value.trim(),
