@@ -591,7 +591,7 @@ const ativosAgora=m=>!!(P?.x&&P.x.contratos.length&&(HOJE.getFullYear()<ANO||m==
 /* guarda o numero do mes para o historico, sem ninguem digitar */
 async function guardarAtivos(){
   if(!P?.x||P.x.exemplo||!P.x.contratos.length||HOJE.getFullYear()!==ANO)return;
-  const v=P.x.ativos.framework+P.x.ativos.mentoria, k=chave(ANO,HOJE.getMonth()), i=D.mentorados_mes.findIndex(x=>x.ano_mes===k);
+  const v=P.x.ativos.framework, k=chave(ANO,HOJE.getMonth()), i=D.mentorados_mes.findIndex(x=>x.ano_mes===k);
   if(i>=0&&+D.mentorados_mes[i].ativos===v)return;
   const linha={ano_mes:k,ativos:v,atualizado_em:new Date().toISOString()};
   const {error}=await sb.from('mentorados_mes').upsert(linha,{onConflict:'ano_mes'});
@@ -930,9 +930,9 @@ const rotMes=k=>{const[a,mm]=k.split('-');return `${MESC[+mm-1]}/${a.slice(2)}`;
 const anoMetas=()=>{const ys=[...new Set(D.objetivos.map(o=>+o.ano))].sort((a,b)=>a-b);return ys.filter(y=>y>=ANO).pop()||ys.pop()||ANO+1;};
 function kpiAtivos(m){
   const alvo=+(D.objetivos.find(o=>o.auto==='mentorados'&&+o.ano===anoMetas())?.alvo)||0;
-  if(ativosAgora(m)){const a=P.x.ativos, v=a.framework+a.mentoria;
+  if(ativosAgora(m)){const a=P.x.ativos, v=a.framework;
     return `<div class="kpi"><div class="t">Mentorados ativos</div><div class="v">${v}</div>
-    ${alvo?`<div class="barra" style="height:6px"><i style="width:${Math.min(100,v/alvo*100)}%"></i></div>`:''}<div class="s">${alvo?`meta ${alvo} · faltam ${Math.max(0,alvo-v)}<br>`:''}Framework ${a.framework} · Mentoria ${a.mentoria} · consultoria ${a.consultoria}</div></div>`;}
+    ${alvo?`<div class="barra" style="height:6px"><i style="width:${Math.min(100,v/alvo*100)}%"></i></div>`:''}<div class="s">${alvo?`meta ${alvo} · faltam ${Math.max(0,alvo-v)}<br>`:''}só Framework${a.mentoria?` · Mentoria RHINO (legado) ${a.mentoria}`:''} · consultoria ${a.consultoria} à parte</div></div>`;}
   const at=ativosEm(ANO,m);
   const pct=alvo&&at.v!=null?Math.min(100,at.v/alvo*100):0;
   const d=at.exato&&at.antes?at.v-at.antes.ativos:null;
@@ -954,7 +954,7 @@ async function salvarAtivos(v){
 /* Quanto ja foi feito de uma meta. As automaticas leem o proprio painel. */
 function feitoDe(o){
   if(o.auto==='reserva')return totalInvestido()+(+D.config.caixa_empresa||0);
-  if(o.auto==='mentorados'){if(P?.x&&!P.x.exemplo&&P.x.contratos.length)return P.x.ativos.framework+P.x.ativos.mentoria;const l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes)).pop();return l?+l.ativos:0;}
+  if(o.auto==='mentorados'){if(P?.x&&!P.x.exemplo&&P.x.contratos.length)return P.x.ativos.framework;const l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes)).pop();return l?+l.ativos:0;}
   if(o.auto==='meses_meta'&&P&&+o.ano===ANO){const ate=HOJE.getFullYear()>ANO?12:Math.max(0,mesHoje());let n=0;
     for(let k=0;k<ate;k++)if(P.rec.total[k]>0&&P.rec.total[k]>=metaMes(k))n++;return n;}
   return +o.atual||0;
