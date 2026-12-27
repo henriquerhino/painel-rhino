@@ -57,6 +57,7 @@ h2 .dir{margin-left:auto;font-size:10px;letter-spacing:.06em;text-transform:none
 .grade{display:grid;gap:12px}
 .g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .g4{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
+.g5{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .cartao{background:var(--carvao);border:1px solid var(--linha);padding:18px}
 
 .hero{background:var(--carvao);border:1px solid var(--linha);padding:22px 22px 20px 26px;position:relative}
@@ -138,7 +139,19 @@ footer{border-top:1px solid var(--linha);padding:20px;text-align:center}
 .miniaturas{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px} .miniaturas img{height:74px;border:1px solid var(--linha)}
 .delta{font-family:var(--mono);font-size:11px;margin-left:8px}
 .aviso-planilha{background:var(--ambarbg);border-left:3px solid var(--ambar);padding:13px 15px;font-size:13.5px;line-height:1.65;margin-bottom:16px}
-@media(max-width:640px){.hero .v{font-size:27px}.kpi .v{font-size:21px}main{padding:18px 14px 70px}.topo,.abas{padding-left:14px;padding-right:14px}}
+.ed.n.ativos{font-size:23px;text-align:left;max-width:120px;padding:0 4px;margin-left:-5px}
+.obj{padding:12px 17px;border-bottom:1px solid var(--linha2)}
+.obj .l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.obj .tit{flex:1;min-width:190px;width:auto;font-weight:600}
+.obj.ok .tit{color:var(--verde)}
+.obj .med{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:13px;color:var(--medio);white-space:nowrap}
+.obj .med .ed{width:104px} .obj .med span{color:var(--cinza)}
+.obj .barra{height:6px;margin:7px 0 3px}
+.obj .obs{font-size:12.5px;color:var(--medio)}
+.chk{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border:1px solid var(--linha);background:none;color:transparent;font-size:13px;line-height:1;padding:0}
+.chk.on{background:var(--verde);border-color:var(--verde);color:#000}
+button.chk:hover{border-color:var(--verde)}
+@media(max-width:640px){.obj .med .ed{width:74px}.hero .v{font-size:27px}.kpi .v{font-size:21px}main{padding:18px 14px 70px}.topo,.abas{padding-left:14px;padding-right:14px}}
 </style>
 </head>
 <body>
@@ -189,7 +202,7 @@ const CORES=['#44CF17','#4E9AE8','#7F77DD','#F5A623','#f0605f','#1baf7a','#D4537
 const HOJE=new Date();
 let ANO=2026, MES=HOJE.getMonth(), ABA='dash';
 let P=null;                 // planilha lida
-let D={config:{},cartoes:[],parcelamentos:[],assinaturas:[],investimentos:[],investimentos_hist:[],analises:[],fotos_diarias:[]};
+let D={config:{},cartoes:[],parcelamentos:[],assinaturas:[],investimentos:[],investimentos_hist:[],analises:[],fotos_diarias:[],metas_mes:[],objetivos:[],mentorados_mes:[]};
 let IA={estado:'ocioso',itens:[],erro:''}, HIST_ABERTO=null, DESP_ABERTO=null, CART_ABERTO=null, PRINTS=[], LIDAS=[];
 const G={};
 
@@ -324,7 +337,8 @@ async function lerPlanilha(){
 /* ================= CÁLCULOS ================= */
 const recMes=m=>P?{consultoria:P.rec.consultoria[m],mentoria:P.rec.mentoria[m],framework:P.rec.framework[m],total:P.rec.total[m]}:{consultoria:0,mentoria:0,framework:0,total:0};
 const despMes=m=>P?P.desp.total[m]:0;
-const metaMes=m=>(P&&P.meta.objetivo[m])||(+D.config.meta_mensal||100000);
+const metaGravada=(a,m)=>{const r=D.metas_mes.find(x=>x.ano_mes===chave(a,m));return r?+r.total:0;};
+const metaMes=m=>(P&&P.meta.objetivo[m])||metaGravada(ANO,m)||(+D.config.meta_mensal||100000);
 const aReceberMes=m=>P?Math.max(0,P.rec.previsto.mentoria[m]-P.rec.mentoria[m])+Math.max(0,P.rec.previsto.framework[m]-P.rec.framework[m]):0;
 const cartoesMes=m=>{const b=P?.desp.blocos.find(x=>/cart/i.test(x.nome));return b?b.total[m]:0;};
 /* Pago e a pagar do mes. Com cores: soma das celulas verdes e das sem pintura. Sem cores: linhas do balanco. */
@@ -396,7 +410,7 @@ async function iniciar(){
   await recarregar(false);
 }
 async function recarregar(manual){
-  const t=['config','cartoes','parcelamentos','assinaturas','investimentos','investimentos_hist','analises','fotos_diarias'];
+  const t=['config','cartoes','parcelamentos','assinaturas','investimentos','investimentos_hist','analises','fotos_diarias','metas_mes','objetivos','mentorados_mes'];
   const r=await Promise.all(t.map(x=>sb.from(x).select('*')));
   r.forEach((res,i)=>{if(!res.error)D[t[i]]=res.data||[];});
   D.config=(Array.isArray(D.config)&&D.config[0])||D.config||{};
@@ -456,12 +470,14 @@ function verDash(){
     ${hero('Despesas do mês',rsc(desp),`${sinal(varDesp)||'conforme a planilha'}`,'a')}
     ${hero('Resultado do mês',rsc(res),res>=0?`sobrou ${r.total?(res/r.total*100).toFixed(0):0}% do que entrou`:'saiu mais do que entrou',res>=0?'':'r')}
   </div>
-  <div class="grade g4" style="margin-top:12px">
+  <div class="grade g5" style="margin-top:12px">
     ${kpi('A receber no mês',rsc(aRec),'previsto na aba 2 ainda não recebido',aRec?'av':'')}
     ${kpi('Ainda a pagar',rsc(aPagar),pg.fonte==='cores'?`${pg.itensAPagar.length} linhas sem pintura na planilha`:'saldo a pagar do balanço',aPagar>0?'av':'',"irPara('desp')")}
     ${kpi('Caixa acumulado',rsc(caixaAc),'caixa + resultado, acumulado no ano')}
     ${kpi('Reserva real',rsc(totalInvestido()+(+D.config.caixa_empresa||0)),'conta + investimentos','',"irPara('inv')")}
+    ${kpiAtivos(m)}
   </div>
+  ${blocoObjetivos()}
 
   <h2><span class="q"></span>Meta semana a semana<span class="dir">fecha sozinha todo domingo</span></h2>
   <div class="cartao">
@@ -544,10 +560,85 @@ function graficoProd(m){
   pinta('gProd','doughnut',{labels:p.map(x=>x[0]),datasets:[{data:p.map(x=>x[1]),backgroundColor:p.map(x=>x[2]),borderColor:'#0e0e0e',borderWidth:2}]});
 }
 async function salvarMeta(v){
-  const meta=+v||0;
-  const {error}=await sb.from('config').update({meta_mensal:meta}).eq('id',1);
+  const linha={ano_mes:chave(ANO,MES),total:+v||0};
+  const {error}=await sb.from('metas_mes').upsert(linha,{onConflict:'ano_mes'});
   if(error)return toast('Erro: '+error.message,true);
-  D.config.meta_mensal=meta;toast('Meta padrão salva. A linha Objetivo da planilha, quando preenchida, tem prioridade.');desenhar();
+  const i=D.metas_mes.findIndex(x=>x.ano_mes===linha.ano_mes);
+  if(i>=0)D.metas_mes[i]={...D.metas_mes[i],...linha};else D.metas_mes.push(linha);
+  toast(`Meta de ${MESES[MES]} salva. A linha Objetivo da planilha, quando preenchida, tem prioridade.`);desenhar();
+}
+
+/* ================= MENTORADOS ATIVOS E METAS DO ANO ================= */
+/* Ativos do mes: o registro do proprio mes ou, na falta, o ultimo anterior. */
+function ativosEm(a,m){
+  const k=chave(a,m), l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes));
+  const exato=l.find(x=>x.ano_mes===k), antes=l.filter(x=>x.ano_mes<k).pop();
+  return {v:exato?+exato.ativos:(antes?+antes.ativos:null),exato:!!exato,antes:antes||null};
+}
+const rotMes=k=>{const[a,mm]=k.split('-');return `${MESC[+mm-1]}/${a.slice(2)}`;};
+const anoMetas=()=>{const ys=[...new Set(D.objetivos.map(o=>+o.ano))].sort((a,b)=>a-b);return ys.filter(y=>y>=ANO).pop()||ys.pop()||ANO+1;};
+function kpiAtivos(m){
+  const at=ativosEm(ANO,m), alvo=+(D.objetivos.find(o=>o.auto==='mentorados'&&+o.ano===anoMetas())?.alvo)||0;
+  const pct=alvo&&at.v!=null?Math.min(100,at.v/alvo*100):0;
+  const d=at.exato&&at.antes?at.v-at.antes.ativos:null;
+  let s=at.v==null?`sem registro até ${MESES[m]}. Digite o número`:at.exato?(alvo?`meta ${alvo} · faltam ${Math.max(0,alvo-at.v)}`:'ativos pagantes no mês'):`último registro, de ${rotMes(at.antes.ano_mes)}. Digite o de ${MESES[m]}`;
+  if(d!=null&&d!==0)s+=` <span class="delta ${d>0?'pos':'neg'}">${d>0?'▲':'▼'} ${Math.abs(d)} vs ${rotMes(at.antes.ano_mes)}</span>`;
+  return `<div class="kpi"><div class="t">Mentorados ativos</div>
+    <div class="v"><input class="ed n ativos" type="number" min="0" step="1" inputmode="numeric" value="${at.v??''}" placeholder="—" onchange="salvarAtivos(this.value)" aria-label="Mentorados ativos em ${MESES[m]}"></div>
+    ${alvo?`<div class="barra" style="height:6px"><i style="width:${pct}%"></i></div>`:''}<div class="s">${s}</div></div>`;
+}
+async function salvarAtivos(v){
+  if(v===''||v==null)return;
+  const linha={ano_mes:chave(ANO,MES),ativos:Math.max(0,Math.round(+v||0)),atualizado_em:new Date().toISOString()};
+  const {error}=await sb.from('mentorados_mes').upsert(linha,{onConflict:'ano_mes'});
+  if(error)return toast('Erro: '+error.message,true);
+  const i=D.mentorados_mes.findIndex(x=>x.ano_mes===linha.ano_mes);
+  if(i>=0)D.mentorados_mes[i]=linha;else D.mentorados_mes.push(linha);
+  toast(`Mentorados ativos de ${MESES[MES]} salvos.`);desenhar();
+}
+/* Quanto ja foi feito de uma meta. As automaticas leem o proprio painel. */
+function feitoDe(o){
+  if(o.auto==='reserva')return totalInvestido()+(+D.config.caixa_empresa||0);
+  if(o.auto==='mentorados'){const l=[...D.mentorados_mes].sort((x,y)=>x.ano_mes.localeCompare(y.ano_mes)).pop();return l?+l.ativos:0;}
+  if(o.auto==='meses_meta'&&P&&+o.ano===ANO){const ate=HOJE.getFullYear()>ANO?12:HOJE.getMonth();let n=0;
+    for(let k=0;k<ate;k++)if(P.rec.total[k]>0&&P.rec.total[k]>=metaMes(k))n++;return n;}
+  return +o.atual||0;
+}
+const autoViva=o=>o.auto==='reserva'||o.auto==='mentorados'||(o.auto==='meses_meta'&&P&&+o.ano===ANO);
+function blocoObjetivos(){
+  const ano=anoMetas(), l=D.objetivos.filter(o=>+o.ano===ano).sort((a,b)=>(a.ordem-b.ordem)||String(a.created_at).localeCompare(String(b.created_at)));
+  const linhas=l.map(o=>{
+    const medido=o.tipo!=='feito', at=medido?feitoDe(o):0, alvo=+o.alvo||0;
+    const ok=medido?(alvo>0&&at>=alvo):!!o.feito, pct=medido&&alvo?Math.min(100,at/alvo*100):0;
+    const mostra=v=>o.tipo==='valor'?rsc(v):Math.round(v).toLocaleString('pt-BR');
+    return {ok,html:`<div class="obj ${ok?'ok':''}"><div class="l1">
+      ${medido?`<span class="chk ${ok?'on':''}" aria-hidden="true">✓</span>`:`<button class="chk ${ok?'on':''}" onclick="up('objetivos','${o.id}','feito',${!o.feito})" aria-label="${ok?'Desmarcar':'Marcar como feita'}: ${esc(o.titulo)}" aria-pressed="${ok}">✓</button>`}
+      <input class="ed tit" value="${esc(o.titulo)}" onchange="up('objetivos','${o.id}','titulo',this.value)" aria-label="Meta">
+      ${medido?`<span class="med">${autoViva(o)?`<span title="lido do painel">${mostra(at)}</span>`:`<input class="ed n" type="number" step="any" value="${+o.atual||0}" onchange="upNum('objetivos','${o.id}','atual',this.value)" aria-label="Feito até agora">`} de <input class="ed n" type="number" step="any" value="${alvo}" onchange="upNum('objetivos','${o.id}','alvo',this.value)" aria-label="Alvo"> · ${pct.toFixed(0)}%</span>`:''}
+      <input class="ed dt" type="date" value="${String(o.prazo||'').slice(0,10)}" onchange="up('objetivos','${o.id}','prazo',this.value||null)" aria-label="Prazo">
+      <button class="x" onclick="del('objetivos','${o.id}')" aria-label="Remover meta">✕</button></div>
+      ${medido?`<div class="barra"><i style="width:${pct}%"></i></div>`:''}
+      <input class="ed obs" value="${esc(o.obs||'')}" placeholder="observação" onchange="up('objetivos','${o.id}','obs',this.value)" aria-label="Observação"></div>`};
+  });
+  return `<h2><span class="q"></span>Metas ${ano}<span class="dir">${linhas.filter(x=>x.ok).length} de ${l.length} batidas · tudo editável</span></h2>
+  <div class="cartao" style="padding:0">${linhas.map(x=>x.html).join('')||'<div class="vazio">Nenhuma meta cadastrada. Inclua a primeira abaixo.</div>'}
+    <div class="formlinha" style="padding:14px 17px">
+      <div class="campo" style="flex:3;min-width:200px"><label for="oTit">Nova meta</label><input id="oTit" placeholder="o que você quer bater"></div>
+      <div class="campo"><label for="oTipo">Como medir</label><select id="oTipo"><option value="feito">Marcar como feita</option><option value="numero">Número</option><option value="valor">Valor em R$</option></select></div>
+      <div class="campo"><label for="oAlvo">Alvo</label><input id="oAlvo" type="number" step="any" placeholder="se for número ou valor"></div>
+      <div class="campo"><label for="oPrazo">Prazo</label><input id="oPrazo" type="date"></div>
+      <button class="btn" onclick="novoObjetivo()">Incluir</button></div></div>`;
+}
+async function novoObjetivo(){
+  const titulo=document.getElementById('oTit').value.trim(), tipo=document.getElementById('oTipo').value;
+  if(!titulo)return toast('Escreva a meta.',true);
+  const alvo=+document.getElementById('oAlvo').value||0;
+  if(tipo!=='feito'&&!alvo)return toast('Informe o alvo dessa meta.',true);
+  const ano=anoMetas(), ordem=Math.max(0,...D.objetivos.filter(o=>+o.ano===ano).map(o=>+o.ordem||0))+1;
+  const r={ano,ordem,titulo,tipo,alvo:tipo==='feito'?null:alvo,atual:tipo==='feito'?null:0,prazo:document.getElementById('oPrazo').value||null};
+  const {data,error}=await sb.from('objetivos').insert(r).select().single();
+  if(error)return toast('Erro: '+error.message,true);
+  D.objetivos.push(data);toast('Meta incluída.');desenhar();
 }
 
 /* ================= AGENTE ================= */
