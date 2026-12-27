@@ -151,6 +151,15 @@ footer{border-top:1px solid var(--linha);padding:20px;text-align:center}
 .chk{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border:1px solid var(--linha);background:none;color:transparent;font-size:13px;line-height:1;padding:0}
 .chk.on{background:var(--verde);border-color:var(--verde);color:#000}
 button.chk:hover{border-color:var(--verde)}
+.rmg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.rm{background:var(--grafite);padding:12px 14px;border-top:2px solid var(--linha)}
+.rm.ok{border-top-color:var(--verde)}
+.rm .lb{display:flex;align-items:center;gap:9px}
+.rm .nm{font-size:13.5px;font-weight:600;min-width:0}
+.rm .chk{width:18px;height:18px;font-size:11px}
+.rm .barra{height:6px;margin-top:9px}
+.rm .pp{font-family:var(--mono);font-size:11px;color:var(--fraco);margin-top:6px}
+.hero .barra{margin-top:12px}
 @media(max-width:640px){.obj .med .ed{width:74px}.hero .v{font-size:27px}.kpi .v{font-size:21px}main{padding:18px 14px 70px}.topo,.abas{padding-left:14px;padding-right:14px}}
 </style>
 </head>
@@ -176,13 +185,14 @@ button.chk:hover{border-color:var(--verde)}
 </div></header>
 <nav><div class="abas" id="abas">
   <button data-a="dash" class="on">Dashboard</button>
+  <button data-a="metas">Metas</button>
   <button data-a="desp">Despesas</button>
   <button data-a="cart">Cartões</button>
   <button data-a="inv">Investimentos</button>
   <button data-a="conf">Configurações</button>
 </div></nav>
 <main>
-  <section id="v-dash"></section><section id="v-desp" class="oculto"></section>
+  <section id="v-dash"></section><section id="v-metas" class="oculto"></section><section id="v-desp" class="oculto"></section>
   <section id="v-cart" class="oculto"></section><section id="v-inv" class="oculto"></section>
   <section id="v-conf" class="oculto"></section>
 </main>
@@ -438,10 +448,10 @@ function marca(){
 }
 document.getElementById('abas').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   ABA=b.dataset.a;[...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));
-  ['dash','desp','cart','inv','conf'].forEach(k=>document.getElementById('v-'+k).classList.toggle('oculto',k!==ABA));
+  ['dash','metas','desp','cart','inv','conf'].forEach(k=>document.getElementById('v-'+k).classList.toggle('oculto',k!==ABA));
   desenhar();};
 function irPara(a){document.querySelector(`#abas button[data-a="${a}"]`).click();window.scrollTo(0,0)}
-function desenhar(){({dash:verDash,desp:verDespesas,cart:verCartoes,inv:verInvestimentos,conf:verConfig})[ABA]();}
+function desenhar(){({dash:verDash,metas:verMetas,desp:verDespesas,cart:verCartoes,inv:verInvestimentos,conf:verConfig})[ABA]();}
 
 const hero=(t,v,s,c,extra)=>`<div class="hero ${c||''}"><div class="faixa"></div><div class="t">${t}</div><div class="v">${v}</div><div class="s">${s||''}</div>${extra||''}</div>`;
 const kpi=(t,v,s,c,onclick)=>`<div class="kpi${onclick?' clic':''}"${onclick?` onclick="${onclick}"`:''}><div class="t">${t}</div><div class="v ${c||''}">${v}</div><div class="s">${s||''}</div></div>`;
@@ -477,7 +487,7 @@ function verDash(){
     ${kpi('Reserva real',rsc(totalInvestido()+(+D.config.caixa_empresa||0)),'conta + investimentos','',"irPara('inv')")}
     ${kpiAtivos(m)}
   </div>
-  ${blocoObjetivos()}
+  ${resumoObjetivos()}
 
   <h2><span class="q"></span>Meta semana a semana<span class="dir">fecha sozinha todo domingo</span></h2>
   <div class="cartao">
@@ -620,7 +630,7 @@ function blocoObjetivos(){
       ${medido?`<div class="barra"><i style="width:${pct}%"></i></div>`:''}
       <input class="ed obs" value="${esc(o.obs||'')}" placeholder="observação" onchange="up('objetivos','${o.id}','obs',this.value)" aria-label="Observação"></div>`};
   });
-  return `<h2><span class="q"></span>Metas ${ano}<span class="dir">${linhas.filter(x=>x.ok).length} de ${l.length} batidas · tudo editável</span></h2>
+  return `<h2><span class="q"></span>Lista de metas<span class="dir">${linhas.filter(x=>x.ok).length} de ${l.length} batidas · tudo editável</span></h2>
   <div class="cartao" style="padding:0">${linhas.map(x=>x.html).join('')||'<div class="vazio">Nenhuma meta cadastrada. Inclua a primeira abaixo.</div>'}
     <div class="formlinha" style="padding:14px 17px">
       <div class="campo" style="flex:3;min-width:200px"><label for="oTit">Nova meta</label><input id="oTit" placeholder="o que você quer bater"></div>
@@ -639,6 +649,34 @@ async function novoObjetivo(){
   const {data,error}=await sb.from('objetivos').insert(r).select().single();
   if(error)return toast('Erro: '+error.message,true);
   D.objetivos.push(data);toast('Meta incluída.');desenhar();
+}
+
+/* Resumo das metas no Dashboard (so leitura) e aba Metas (onde se edita). */
+function medeObj(o){
+  const medido=o.tipo!=='feito', at=medido?feitoDe(o):0, alvo=+o.alvo||0;
+  const mostra=v=>o.tipo==='valor'?rsc(v):Math.round(v).toLocaleString('pt-BR');
+  return {medido,at,alvo,mostra,ok:medido?(alvo>0&&at>=alvo):!!o.feito,pct:medido&&alvo?Math.min(100,at/alvo*100):0};
+}
+const objetivosDoAno=()=>{const ano=anoMetas();return D.objetivos.filter(o=>+o.ano===ano).sort((a,b)=>(a.ordem-b.ordem)||String(a.created_at).localeCompare(String(b.created_at)));};
+function resumoObjetivos(){
+  const l=objetivosDoAno(), ms=l.map(o=>({o,...medeObj(o)}));
+  return `<h2><span class="q"></span>Metas ${anoMetas()}<span class="dir">${ms.filter(x=>x.ok).length} de ${l.length} batidas</span></h2>
+  <div class="cartao">${l.length?`<div class="rmg">${ms.map(x=>`<div class="rm ${x.ok?'ok':''}">
+      <div class="lb"><span class="chk ${x.ok?'on':''}" aria-hidden="true">✓</span><span class="nm">${esc(x.o.titulo)}</span></div>
+      ${x.medido?`<div class="barra"><i style="width:${x.pct}%"></i></div><div class="pp">${x.mostra(x.at)} de ${x.mostra(x.alvo)} · ${x.pct.toFixed(0)}%</div>`:`<div class="pp">${x.ok?'feita':'a fazer'}${x.o.prazo?' · até '+dObj(x.o.prazo).toLocaleDateString('pt-BR'):''}</div>`}</div>`).join('')}</div>`
+    :'<div class="vazio">Nenhuma meta cadastrada ainda.</div>'}
+    <div style="margin-top:12px"><button class="btnv" onclick="irPara('metas')">Abrir metas para editar ou incluir</button></div></div>`;
+}
+function verMetas(){
+  const l=objetivosDoAno(), ms=l.map(medeObj), feitas=ms.filter(x=>x.ok).length;
+  const reserva=totalInvestido()+(+D.config.caixa_empresa||0), milhao=l.find(o=>o.auto==='reserva');
+  document.getElementById('v-metas').innerHTML=`<h2><span class="q"></span>Metas ${anoMetas()}<span class="dir">acompanhe aqui e no Dashboard</span></h2>
+  <div class="grade g3">
+    ${hero('Metas batidas',`${feitas} de ${l.length}`,l.length?`${(feitas/l.length*100).toFixed(0)}% do ano`:'inclua a primeira meta abaixo','big',`<div class="barra"><i style="width:${l.length?feitas/l.length*100:0}%"></i></div>`)}
+    ${hero('Reserva real',rsc(reserva),milhao&&+milhao.alvo?`${Math.min(100,reserva/+milhao.alvo*100).toFixed(0)}% de ${rsc(milhao.alvo)} · faltam ${rsc(Math.max(0,+milhao.alvo-reserva))}`:'conta + investimentos','b')}
+    ${kpiAtivos(MES)}
+  </div>${blocoObjetivos()}
+  <p class="nota">As metas com valor lido do painel se atualizam sozinhas: a reserva vem da aba Investimentos e os mentorados vêm do campo de ativos. As outras você atualiza aqui.</p>`;
 }
 
 /* ================= AGENTE ================= */
